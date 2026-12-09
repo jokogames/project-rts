@@ -1,0 +1,56 @@
+[package]
+name = "red-skirmish"
+version = "0.2.0"
+edition = "2024"
+default-run = "red-skirmish"
+
+# One package, two programs:
+# - `red-skirmish`: the Bevy game (Windows, and the browser via wasm32).
+# - `red-server`: the headless match server (Linux), no Bevy at all.
+# Features keep each one's dependencies out of the other's build.
+[features]
+default = ["client"]
+client = ["dep:bevy", "dep:ewebsock"]
+server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+
+[[bin]]
+name = "red-skirmish"
+path = "src/main.rs"
+required-features = ["client"]
+
+[[bin]]
+name = "red-server"
+path = "src/bin/red-server.rs"
+required-features = ["server"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bevy = { version = "0.20.1", optional = true }
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync"], optional = true }
+tokio-tungstenite = { version = "0.30", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# wss:// from Windows needs TLS.
+ewebsock = { version = "0.8", features = ["tls"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ewebsock = { version = "0.8", optional = true }
+bevy = { version = "0.20.1", optional = true, features = ["webgl2", "web"] }
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+
+# Faster dev builds: optimize dependencies, keep our crate quick to compile.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Browser build: small module for phones.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+panic = "abort"
+strip = true

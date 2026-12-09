@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Skirmish</title>
+<meta name="description" content="Petit jeu de stratégie en temps réel à deux, dans le navigateur ou sous Windows.">
+<style>
+  :root {
+    --bg: #120c0c;
+    --panel: #1c1414;
+    --line: #352424;
+    --text: #f3eaea;
+    --muted: #b39d9a;
+    --accent: #ff5a4a;
+    --warm: #ffb547;
+    --hot: #ff5f5f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(60rem 30rem at 15% -10%, rgba(255, 90, 74, .18), transparent 70%),
+      radial-gradient(50rem 30rem at 110% 10%, rgba(90, 140, 255, .10), transparent 70%),
+      var(--bg);
+    display: flex;
+    justify-content: center;
+    padding: 4rem 1.25rem;
+  }
+  main { width: 100%; max-width: 44rem; }
+  .brand { display: flex; align-items: center; gap: .9rem; }
+  .logo {
+    width: 3rem; height: 3rem; border-radius: .9rem; position: relative;
+    background: linear-gradient(135deg, #2a1d1d, #1a1212); border: 1px solid var(--line);
+    box-shadow: 0 .5rem 2rem rgba(255, 90, 74, .3);
+  }
+  .logo::before, .logo::after { content: ""; position: absolute; width: .95rem; height: .95rem; border-radius: .2rem; }
+  .logo::before { left: .45rem; bottom: .45rem; background: #4f86ff; }
+  .logo::after { right: .45rem; top: .45rem; background: var(--accent); }
+  h1 { margin: 0; font-size: 2.2rem; letter-spacing: -.02em; }
+  .tagline { color: var(--muted); margin: 1rem 0 2.25rem; font-size: 1.1rem; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    padding: 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .download { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .6rem;
+    padding: .85rem 1.4rem; border-radius: .7rem;
+    background: linear-gradient(135deg, var(--accent), #d8342a);
+    color: #fff; font-weight: 600; text-decoration: none;
+    box-shadow: 0 .4rem 1.5rem rgba(255, 90, 74, .35);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 .6rem 2rem rgba(255, 90, 74, .5); }
+  .btn.secondary { background: none; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+  .btn.secondary:hover { border-color: var(--accent); box-shadow: none; }
+  .actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .meta strong { color: var(--text); font-weight: 600; }
+  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  ol, ul { margin: 0; padding-left: 1.25rem; }
+  li { margin: .35rem 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, monospace; font-size: .9em;
+    background: #261a1a; border: 1px solid var(--line); border-radius: .35rem; padding: .1rem .4rem;
+  }
+  .hash { word-break: break-all; font-size: .8rem; }
+  a { color: var(--accent); }
+  footer {
+    color: var(--muted); font-size: .85rem; margin-top: 2.5rem;
+    display: flex; flex-direction: column; align-items: center; gap: .9rem;
+  }
+  .joko { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; color: var(--text); text-decoration: none; }
+  .joko-name { font-size: 1.6rem; font-weight: 800; letter-spacing: .08em; }
+  .joko-sub { font-size: .75rem; letter-spacing: .3em; color: var(--muted); margin-top: .2rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"></div>
+    <h1>Red Skirmish</h1>
+  </div>
+  <p class="tagline">Petit jeu de stratégie en temps réel à deux joueurs : bleu contre rouge, le premier QG détruit perd.</p>
+
+  <section class="card download">
+    <div class="actions">
+      <a class="btn" href="play/">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+        Jouer dans le navigateur
+      </a>
+      <a class="btn secondary" href="https://github.com/jokogames/project-rts/releases/latest/download/red-skirmish.exe">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>
+        Télécharger pour Windows
+      </a>
+    </div>
+    <div class="meta">
+      Version <strong>__VERSION__</strong> · publiée le __DATE__<br>
+      Navigateur sur PC ou téléphone (en paysage) · Windows 10 ou 11, 64 bits, __SIZE__
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Comment jouer</h2>
+    <ul>
+      <li>Les deux premiers connectés prennent le bleu et le rouge ; les suivants regardent. La partie démarre quand les deux places sont prises.</li>
+      <li>Sélectionne au clic ou en traçant un cadre, déplace au clic droit. Sur téléphone, touche une unité puis le terrain.</li>
+      <li>Entraîne de l'infanterie (100) ou un tank (300) avec <code>Q</code> / <code>W</code> ou les boutons. Les crédits montent tout seuls.</li>
+      <li>Les unités attaquent d'elles-mêmes l'ennemi le plus proche. Sous Windows, <code>red-skirmish.exe --solo</code> lance une partie contre l'IA.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Vérifier le fichier Windows</h2>
+    <p class="meta">SHA-256 de <code>red-skirmish.exe</code> :</p>
+    <p class="hash"><code>__SHA256__</code></p>
+  </section>
+
+  <footer>
+    <a class="joko" href="https://jokogames.com/" aria-label="Joko Games">
+      <span class="joko-name">JOKO</span>
+      <span class="joko-sub">games</span>
+    </a>
+    <a href="https://github.com/jokogames/project-rts">Code source sur GitHub</a>
+  </footer>
+</main>
+</body>
+</html>

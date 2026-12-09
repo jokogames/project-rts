@@ -1,0 +1,166 @@
+name: CI
+
+# Runs only on a version tag (v*):
+# - Build: checks the code and builds the Windows game (red-skirmish.exe).
+# - Build web and server: builds the browser game (wasm) and the Linux match server (static musl).
+# - Deploy: makes the GitHub release of the tag with the executable, then puts the landing page,
+#   the browser game and the match server online at https://<DEPLOY_HOST>/project-rts/ through
+#   deploy/deploy.sh.
+#
+# Secrets: DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_USER (optional, root by default).
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-windows-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: build-windows-
+
+      - name: Check the tag matches Cargo.toml
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml."
+            exit 1
+          fi
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+      - name: Release build
+        run: cargo build --locked --release --bin red-skirmish
+
+      - name: Upload the executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: target/release/red-skirmish.exe
+          if-no-files-found: error
+
+  build-web-server:
+    name: Build web and server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Add the wasm and musl targets
+        run: rustup target add wasm32-unknown-unknown x86_64-unknown-linux-musl
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-web-server-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: build-web-server-
+
+      - name: Clippy (server)
+        run: cargo clippy --locked --no-default-features --features server --all-targets -- -D warnings
+
+      - name: Build the match server
+        run: cargo build --locked --release --no-default-features --features server --bin red-server --target x86_64-unknown-linux-musl
+
+      - name: Build the browser game
+        run: cargo build --locked --profile web --target wasm32-unknown-unknown --bin red-skirmish
+
+      - name: Upload the server and the browser module
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-server
+          path: |
+            target/x86_64-unknown-linux-musl/release/red-server
+            target/wasm32-unknown-unknown/web/red-skirmish.wasm
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy
+    needs: [build, build-web-server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download the executable
+        uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+
+      - name: Download the server and the browser module
+        uses: actions/download-artifact@v4
+        with:
+          name: web-server
+          path: target
+
+      - name: Install wasm-bindgen and wasm-opt
+        run: |
+          bash deploy/tools.sh
+          chmod +x target/x86_64-unknown-linux-musl/release/red-server
+
+      - name: Set up the SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::DEPLOY_HOST and DEPLOY_SSH_KEY secrets are required."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -T 15 "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      # Before the page, so its download link (releases/latest) already serves this version.
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/red-skirmish.exe \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --latest
+
+      - name: Publish the site, the game and the match server
+        run: |
+          bash deploy/deploy.sh \
+            --host "$DEPLOY_HOST" \
+            --user "$DEPLOY_USER" \
+            --key ~/.ssh/deploy_key \
+            --exe dist/red-skirmish.exe \
+            --version "${GITHUB_REF_NAME#v}"

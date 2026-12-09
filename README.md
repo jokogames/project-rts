@@ -1,0 +1,39 @@
+# Red Skirmish
+
+A tiny real-time strategy game built with [Bevy](https://bevyengine.org) 0.20. Every visual is drawn from code (gizmos), there are no asset files.
+
+## Play
+
+In the browser: <https://jokogames.com/project-rts/play/>. The Windows build is on the [download page](https://jokogames.com/project-rts/) and in the [latest release](https://github.com/jokogames/project-rts/releases/latest).
+
+The first two players to connect to the match server get blue and red; later ones watch. The match runs once both slots are filled.
+
+```powershell
+cargo run --release              # online, against wss://jokogames.com/project-rts/play/ws
+cargo run --release -- --solo    # local, against a simple AI
+cargo run --release -- --server ws://127.0.0.1:8090/ws
+cargo run --release --no-default-features --features server --bin red-server   # local match server
+```
+
+| Action | Mouse / keyboard | Touch |
+|---|---|---|
+| Select | Left click, or drag a box | Tap your unit (toggles) |
+| Move | Right click | Tap the ground |
+| Train infantry (100) / tank (300) | `Q` / `W` or the buttons | Buttons |
+| Select whole army | `A` | |
+| Deselect | `Esc` | |
+| Restart after a win or loss | `R` | |
+
+Units attack the nearest enemy in sight automatically. A move order takes priority over fighting, so you can retreat. You win by destroying the enemy HQ. Credits come in passively at +20/s.
+
+## Code layout
+
+- `src/sim.rs`: the pure, serializable simulation (units, combat, commands). It has unit tests (`cargo test`).
+- `src/main.rs`: Bevy rendering, input (mouse and touch), HUD, and the placeholder AI.
+- `src/net.rs`: the wire protocol between clients and the match server.
+- `src/online.rs`: the client side of the network (one WebSocket, native and browser).
+- `src/bin/red-server.rs`: the headless match server (one room, authoritative sim).
+- `web/index.html`: the browser page around the wasm module.
+- `deploy/`: the landing page and the scripts that put everything online.
+
+More in [docs/](docs/README.md).
