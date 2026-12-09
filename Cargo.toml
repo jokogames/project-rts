@@ -10,8 +10,8 @@ default-run = "red-skirmish"
 # Features keep each one's dependencies out of the other's build.
 [features]
 default = ["client"]
-client = ["dep:bevy", "dep:ewebsock"]
-server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+client = ["dep:bevy", "dep:ewebsock", "dep:joko-auth", "joko-auth/native", "joko-auth/web"]
+server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:joko-auth", "joko-auth/verify"]
 
 [[bin]]
 name = "red-skirmish"
@@ -30,6 +30,9 @@ bevy = { version = "0.20.1", optional = true }
 tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync"], optional = true }
 tokio-tungstenite = { version = "0.30", optional = true }
 futures-util = { version = "0.3", optional = true }
+# Sign-in with the player's jokogames.com account: `native` on Windows, `web` in the browser,
+# `verify` on the match server.
+joko-auth = { git = "https://github.com/jokogames/joko-auth", rev = "363335ab79d2a0e2fdf4051fe0758ce6ff1ab075", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # wss:// from Windows needs TLS.

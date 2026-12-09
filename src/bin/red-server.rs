@@ -1,16 +1,21 @@
 //! Red Skirmish match server: one room, two player slots, authoritative sim.
 //!
 //!   red-server [--host 127.0.0.1] [--port 8090]
+//!              [--keys-url http://127.0.0.1:3010/oauth/discovery/keys] [--issuer https://jokogames.com]
 //!
 //! Behind Apache, which carries wss://<site>/project-rts/play/ws to it. The match only runs
 //! while both slots are filled; when everyone leaves, a fresh match is set up.
+//!
+//! Players signed in to jokogames.com send their access token; it is checked with the site's
+//! public keys (read over loopback, refreshed every few hours) and their name shown to everyone.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use red_skirmish::net::{ClientMsg, SEND_HZ, ServerMsg, TICK_HZ};
+use joko_auth::verify::Verifier;
+use red_skirmish::net::{AUTH_CLIENT_ID, ClientMsg, SEND_HZ, ServerMsg, TICK_HZ};
 use red_skirmish::sim::Sim;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
@@ -24,8 +29,12 @@ struct Client {
 struct Room {
     sim: Sim,
     slots: [Option<u64>; 2],
+    /// jokogames.com names of the players in each slot (None = guest).
+    names: [Option<String>; 2],
     clients: Vec<Client>,
     next_id: u64,
+    /// jokogames.com's public keys; None until fetched (tokens are then ignored).
+    verifier: Option<Verifier>,
 }
 
 impl Room {
@@ -36,6 +45,7 @@ impl Room {
         encode(&ServerMsg::State {
             sim: self.sim.clone(),
             connected: self.connected(),
+            names: self.names.clone(),
         })
     }
     fn broadcast(&mut self, text: String) {
@@ -78,9 +88,18 @@ async fn main() -> std::io::Result<()> {
     let room: Shared = Arc::new(Mutex::new(Room {
         sim: Sim::new(),
         slots: [None, None],
+        names: [None, None],
         clients: vec![],
         next_id: 1,
+        verifier: None,
     }));
+    let auth =
+        joko_auth::Config::new(AUTH_CLIENT_ID).with_issuer(arg("--issuer", joko_auth::ISSUER));
+    tokio::spawn(fetch_keys(
+        room.clone(),
+        auth,
+        arg("--keys-url", "http://127.0.0.1:3010/oauth/discovery/keys"),
+    ));
     let listener = TcpListener::bind(addr).await?;
     println!("red-server listening on {addr}");
 
@@ -88,6 +107,30 @@ async fn main() -> std::io::Result<()> {
     loop {
         let (stream, peer) = listener.accept().await?;
         tokio::spawn(handle(stream, peer, room.clone()));
+    }
+}
+
+/// Keeps jokogames.com's public keys fresh: every 6 hours, or every minute until it works.
+async fn fetch_keys(room: Shared, auth: joko_auth::Config, url: String) {
+    loop {
+        let (auth2, url2) = (auth.clone(), url.clone());
+        let fetched =
+            tokio::task::spawn_blocking(move || Verifier::fetch_from(&url2, &auth2)).await;
+        let wait = match fetched {
+            Ok(Ok(verifier)) => {
+                lock(&room).verifier = Some(verifier);
+                Duration::from_secs(6 * 3600)
+            }
+            Ok(Err(e)) => {
+                eprintln!("cannot read the sign-in keys from {url}: {e}");
+                Duration::from_secs(60)
+            }
+            Err(e) => {
+                eprintln!("key fetch task failed: {e}");
+                Duration::from_secs(60)
+            }
+        };
+        tokio::time::sleep(wait).await;
     }
 }
 
@@ -157,6 +200,17 @@ async fn handle(stream: TcpStream, peer: SocketAddr, room: Shared) {
         };
         let mut r = lock(&room);
         match cmd {
+            ClientMsg::Hello { token } => {
+                let checked = r.verifier.as_ref().map(|v| v.verify(&token));
+                match checked {
+                    Some(Ok(claims)) => {
+                        println!("{peer}: signed in as {}", claims.preferred_username);
+                        r.names[p as usize] = Some(claims.preferred_username);
+                    }
+                    Some(Err(e)) => eprintln!("{peer}: token refused: {e}"),
+                    None => eprintln!("{peer}: token ignored, sign-in keys not loaded yet"),
+                }
+            }
             ClientMsg::Command(c) => r.sim.apply(p, &c),
             ClientMsg::Restart => {
                 if r.sim.winner.is_some() {
@@ -171,6 +225,7 @@ async fn handle(stream: TcpStream, peer: SocketAddr, room: Shared) {
     r.clients.retain(|c| c.id != id);
     if let Some(p) = player {
         r.slots[p as usize] = None;
+        r.names[p as usize] = None;
     }
     if r.slots.iter().all(Option::is_none) {
         r.sim = Sim::new(); // empty room: next players start fresh

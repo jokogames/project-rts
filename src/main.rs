@@ -2,11 +2,13 @@
 //!
 //! Controls (mouse): left click / drag = select, right click = move.
 //! Controls (touch): tap your unit = toggle selection, tap ground = move.
-//! Keys: Q = train infantry, W = train tank, A = select all army, Esc = deselect.
+//! Keys: Q = train infantry, W = train tank, A = select all army, Esc = deselect,
+//! L = sign in with a jokogames.com account (online; optional, guests play too).
 //!
 //! Online by default (wss://jokogames.com/project-rts/play/ws, or `--server <url>`);
 //! `--solo` plays offline against a simple AI.
 
+mod account;
 mod online;
 
 use bevy::camera::ScalingMode;
@@ -31,6 +33,10 @@ pub struct Game {
     connected: [bool; 2],
     /// Online: messages waiting to be sent to the server.
     outbox: Vec<ClientMsg>,
+    /// Online: jokogames.com names of the players in each slot (None = guest).
+    names: [Option<String>; 2],
+    /// Online: this player's jokogames.com account.
+    account: account::Account,
     status: String,
     /// A UI button took this pointer press; don't also treat it as a map click.
     ui_consumed: bool,
@@ -91,6 +97,8 @@ fn main() {
         online: !solo,
         connected: [false; 2],
         outbox: vec![],
+        names: [None, None],
+        account: account::Account::default(),
         status: String::new(),
         ui_consumed: false,
     };
@@ -104,7 +112,13 @@ fn main() {
             Ok(net) => {
                 game.status = format!("Connecting to {url}...");
                 app.insert_resource(net)
-                    .add_systems(Update, online::net_system.before(keyboard));
+                    .insert_resource(account::resume())
+                    .add_systems(
+                        Update,
+                        (account::auth_system, online::net_system, sign_in_key)
+                            .chain()
+                            .before(keyboard),
+                    );
             }
             Err(e) => game.status = format!("Cannot connect to {url}: {e}"),
         }
@@ -226,6 +240,17 @@ fn keyboard(keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
             game.sim = Sim::new();
         }
         game.selected.clear();
+    }
+}
+
+/// L: sign in with the jokogames.com account (online only).
+fn sign_in_key(
+    keys: Res<ButtonInput<KeyCode>>,
+    task: Res<account::AuthTask>,
+    mut game: ResMut<Game>,
+) {
+    if keys.just_pressed(KeyCode::KeyL) {
+        account::sign_in(&task, &mut game);
     }
 }
 
@@ -471,6 +496,35 @@ fn hud(game: Res<Game>, mut q: Query<&mut Text, With<Hud>>) {
             army,
             game.selected.len()
         );
+    }
+    if game.online {
+        let name = |slot: usize| match (&game.names[slot], game.connected[slot]) {
+            (Some(name), _) => name.clone(),
+            (None, true) => "guest".to_string(),
+            (None, false) => "-".to_string(),
+        };
+        line += &format!(
+            "
+BLUE: {}   vs   RED: {}",
+            name(0),
+            name(1)
+        );
+        let account = &game.account;
+        line += &match (&account.name, account.note.is_empty()) {
+            (_, false) => format!(
+                "
+{}",
+                account.note
+            ),
+            (Some(name), true) => format!(
+                "
+Signed in as {name}"
+            ),
+            (None, true) if !account.busy => "
+Press L to sign in with your Joko Games account"
+                .to_string(),
+            _ => String::new(),
+        };
     }
     if game.online && !game.running() {
         line += "

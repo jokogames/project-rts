@@ -12,6 +12,7 @@ use crate::Game;
 struct Conn {
     tx: WsSender,
     rx: WsReceiver,
+    open: bool,
 }
 
 // The browser build is single-threaded; the socket handles just aren't marked Send there.
@@ -23,7 +24,11 @@ pub struct Net(Mutex<Conn>);
 
 pub fn connect(url: &str) -> Result<Net, String> {
     let (tx, rx) = ewebsock::connect(url, ewebsock::Options::default())?;
-    Ok(Net(Mutex::new(Conn { tx, rx })))
+    Ok(Net(Mutex::new(Conn {
+        tx,
+        rx,
+        open: false,
+    })))
 }
 
 /// Address of the server: from `--server`, or the page's own origin in the browser.
@@ -63,7 +68,11 @@ pub fn net_system(net: Res<Net>, mut game: ResMut<Game>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     while let Some(event) = conn.rx.try_recv() {
         match event {
-            WsEvent::Opened => game.status = "Connected".into(),
+            WsEvent::Opened => {
+                game.status = "Connected".into();
+                game.account.sent = false;
+                conn.open = true;
+            }
             WsEvent::Message(WsMessage::Text(text)) => {
                 match serde_json::from_str::<ServerMsg>(&text) {
                     Ok(ServerMsg::Welcome { player }) => {
@@ -74,17 +83,31 @@ pub fn net_system(net: Res<Net>, mut game: ResMut<Game>) {
                             None => "Room full: spectating".into(),
                         };
                     }
-                    Ok(ServerMsg::State { sim, connected }) => {
+                    Ok(ServerMsg::State {
+                        sim,
+                        connected,
+                        names,
+                    }) => {
                         game.sim = sim;
                         game.connected = connected;
+                        game.names = names;
                     }
                     Err(e) => warn!("bad server message: {e}"),
                 }
             }
             WsEvent::Message(_) => {}
             WsEvent::Error(e) => game.status = format!("Network error: {e}"),
-            WsEvent::Closed => game.status = "Disconnected from server (restart the game)".into(),
+            WsEvent::Closed => {
+                game.status = "Disconnected from server (restart the game)".into();
+                conn.open = false;
+            }
         }
+    }
+    // Once signed in and connected, the server gets the token (once per connection).
+    if conn.open
+        && let Some(hello) = game.account.hello()
+    {
+        game.outbox.push(hello);
     }
     for msg in std::mem::take(&mut game.outbox) {
         match serde_json::to_string(&msg) {
