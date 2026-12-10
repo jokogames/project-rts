@@ -79,6 +79,7 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Clippy (server)
+        if: env.SERVER != ''
         run: cargo clippy --locked $SERVER_ARGS --all-targets -- -D warnings
 
       - name: Clippy (browser)
@@ -115,6 +116,7 @@ jobs:
         run: cargo build --locked --release $GAME_ARGS
 
       - name: Build the server
+        if: env.SERVER != ''
         run: cargo build --locked --release $SERVER_ARGS
 
       - name: Set up .NET (for Velopack)
@@ -174,6 +176,7 @@ jobs:
 
       # Static (musl): runs on any Linux, the jokogames.com server included.
       - name: Build the server
+        if: env.SERVER != ''
         run: |
           cargo build --locked --release $SERVER_ARGS --target x86_64-unknown-linux-musl
           cp "target/x86_64-unknown-linux-musl/release/$SERVER" "target/release/$SERVER"
@@ -229,6 +232,7 @@ jobs:
         run: cargo build --locked --release $GAME_ARGS
 
       - name: Build the server
+        if: env.SERVER != ''
         run: cargo build --locked --release $SERVER_ARGS
 
       - name: Set up .NET (for Velopack)
@@ -343,7 +347,7 @@ jobs:
       group: deploy
       cancel-in-progress: false
     env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || vars.DEPLOY_HOST }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
     steps:
       - name: Checkout
