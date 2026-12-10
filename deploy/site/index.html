@@ -1,10 +1,13 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Red Skirmish</title>
-<meta name="description" content="Petit jeu de stratégie en temps réel à deux, dans le navigateur ou sous Windows.">
+<meta name="description" content="A tiny two-player real-time strategy game, in the browser or on Windows, Linux and macOS. / Petit jeu de stratégie en temps réel à deux, dans le navigateur ou sous Windows, Linux et macOS.">
+<link rel="alternate" hreflang="en" href="https://jokogames.com/rts/">
+<link rel="alternate" hreflang="fr" href="https://jokogames.com/rts/">
+<script src="/shared/joko.js"></script>
 <style>
   :root {
     --bg: #120c0c;
@@ -32,6 +35,7 @@
   }
   main { width: 100%; max-width: 44rem; }
   .brand { display: flex; align-items: center; gap: .9rem; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .logo {
     width: 3rem; height: 3rem; border-radius: .9rem; position: relative;
     background: linear-gradient(135deg, #2a1d1d, #1a1212); border: 1px solid var(--line);
@@ -49,7 +53,7 @@
     padding: 1.5rem;
     margin-bottom: 1.25rem;
   }
-  .download { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+  .download { display: flex; flex-direction: column; gap: 1rem; }
   .btn {
     display: inline-flex; align-items: center; gap: .6rem;
     padding: .85rem 1.4rem; border-radius: .7rem;
@@ -71,7 +75,6 @@
     font-family: "Cascadia Code", Consolas, monospace; font-size: .9em;
     background: #261a1a; border: 1px solid var(--line); border-radius: .35rem; padding: .1rem .4rem;
   }
-  .hash { word-break: break-all; font-size: .8rem; }
   a { color: var(--accent); }
   footer {
     color: var(--muted); font-size: .85rem; margin-top: 2.5rem;
@@ -84,51 +87,71 @@
 </head>
 <body>
 <main>
-  <div class="brand">
-    <div class="logo" aria-hidden="true"></div>
-    <h1>Red Skirmish</h1>
+  <div class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <h1>Red Skirmish</h1>
+    </div>
+    <button type="button" data-joko-lang>EN</button>
   </div>
-  <p class="tagline">Petit jeu de stratégie en temps réel à deux joueurs : bleu contre rouge, le premier QG détruit perd.</p>
+  <p class="tagline">
+    <span lang="en">A tiny two-player real-time strategy game: blue against red, the first HQ destroyed loses.</span>
+    <span lang="fr">Petit jeu de stratégie en temps réel à deux joueurs : bleu contre rouge, le premier QG détruit perd.</span>
+  </p>
 
   <section class="card download">
     <div class="actions">
       <a class="btn" href="play/">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
-        Jouer dans le navigateur
-      </a>
-      <a class="btn secondary" href="https://github.com/jokogames/project-rts/releases/latest/download/red-skirmish.exe">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>
-        Télécharger pour Windows
+        <span lang="en">Play in the browser</span><span lang="fr">Jouer dans le navigateur</span>
       </a>
     </div>
     <div class="meta">
-      Version <strong>__VERSION__</strong> · publiée le __DATE__<br>
-      Navigateur sur PC ou téléphone (en paysage) · Windows 10 ou 11, 64 bits, __SIZE__
+      <span lang="en">On a PC or a phone (in landscape). Or download it, below: the installer keeps the game up to date.</span>
+      <span lang="fr">Sur PC ou téléphone (en paysage). Ou télécharge-le, ci-dessous : l'installeur garde le jeu à jour.</span>
     </div>
   </section>
 
   <section class="card">
-    <h2>Comment jouer</h2>
-    <ul>
+    <h2><span lang="en">Download</span><span lang="fr">Télécharger</span></h2>
+    <div class="meta">Version <strong data-joko-version>__VERSION__</strong> · <span data-joko-date>__DATE__</span></div>
+    <div data-joko-downloads data-repo="project-rts" data-app="red-skirmish" data-server="red-server">
+      <a class="btn secondary" href="https://github.com/jokogames/project-rts/releases/latest">GitHub</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span lang="en">How to play</span><span lang="fr">Comment jouer</span></h2>
+    <ul lang="en">
+      <li>The first two players to connect take blue and red; the next ones watch. The match starts once both seats are taken.</li>
+      <li>Select with a click or by dragging a box, move with a right click. On a phone, tap a unit, then the ground.</li>
+      <li>Train infantry (100) or a tank (300) with <code>Q</code> / <code>W</code> or the buttons. Credits come in by themselves.</li>
+      <li>Units attack the nearest enemy on their own. <code>red-skirmish --solo</code> starts a match against the AI.</li>
+      <li>Press <code>L</code> to sign in with your Joko Games account: your name shows to the other player.</li>
+    </ul>
+    <ul lang="fr">
       <li>Les deux premiers connectés prennent le bleu et le rouge ; les suivants regardent. La partie démarre quand les deux places sont prises.</li>
       <li>Sélectionne au clic ou en traçant un cadre, déplace au clic droit. Sur téléphone, touche une unité puis le terrain.</li>
       <li>Entraîne de l'infanterie (100) ou un tank (300) avec <code>Q</code> / <code>W</code> ou les boutons. Les crédits montent tout seuls.</li>
-      <li>Les unités attaquent d'elles-mêmes l'ennemi le plus proche. Sous Windows, <code>red-skirmish.exe --solo</code> lance une partie contre l'IA.</li>
+      <li>Les unités attaquent d'elles-mêmes l'ennemi le plus proche. <code>red-skirmish --solo</code> lance une partie contre l'IA.</li>
+      <li>Appuie sur <code>L</code> pour te connecter avec ton compte Joko Games : ton nom s'affiche chez l'autre joueur.</li>
     </ul>
   </section>
 
   <section class="card">
-    <h2>Vérifier le fichier Windows</h2>
-    <p class="meta">SHA-256 de <code>red-skirmish.exe</code> :</p>
-    <p class="hash"><code>__SHA256__</code></p>
+    <h2><span lang="en">Your own match server</span><span lang="fr">Ton propre serveur de match</span></h2>
+    <p class="meta">
+      <span lang="en"><code>red-server --host 0.0.0.0 --port 8090</code>, then <code>red-skirmish --server ws://&lt;address&gt;:8090/ws</code> on each player's machine.</span>
+      <span lang="fr"><code>red-server --host 0.0.0.0 --port 8090</code>, puis <code>red-skirmish --server ws://&lt;adresse&gt;:8090/ws</code> chez chaque joueur.</span>
+    </p>
   </section>
 
   <footer>
-    <a class="joko" href="https://jokogames.com/" aria-label="Joko Games">
+    <a class="joko" href="/" aria-label="Joko Games">
       <span class="joko-name">JOKO</span>
       <span class="joko-sub">games</span>
     </a>
-    <a href="https://github.com/jokogames/project-rts">Code source sur GitHub</a>
+    <a href="https://github.com/jokogames/project-rts"><span lang="en">Source code on GitHub</span><span lang="fr">Code source sur GitHub</span></a>
   </footer>
 </main>
 </body>

@@ -8,6 +8,7 @@ use ewebsock::{WsEvent, WsMessage, WsReceiver, WsSender};
 use red_skirmish::net::ServerMsg;
 
 use crate::Game;
+use crate::lang::t;
 
 struct Conn {
     tx: WsSender,
@@ -69,7 +70,7 @@ pub fn net_system(net: Res<Net>, mut game: ResMut<Game>) {
     while let Some(event) = conn.rx.try_recv() {
         match event {
             WsEvent::Opened => {
-                game.status = "Connected".into();
+                game.status = t("Connected", "Connecté").into();
                 game.account.sent = false;
                 conn.open = true;
             }
@@ -78,9 +79,11 @@ pub fn net_system(net: Res<Net>, mut game: ResMut<Game>) {
                     Ok(ServerMsg::Welcome { player }) => {
                         game.me = player.unwrap_or(u8::MAX);
                         game.status = match player {
-                            Some(0) => "You are BLUE (left)".into(),
-                            Some(_) => "You are RED (right)".into(),
-                            None => "Room full: spectating".into(),
+                            Some(0) => t("You are BLUE (left)", "Tu es BLEU (à gauche)").into(),
+                            Some(_) => t("You are RED (right)", "Tu es ROUGE (à droite)").into(),
+                            None => {
+                                t("Room full: spectating", "Partie pleine : tu regardes").into()
+                            }
                         };
                     }
                     Ok(ServerMsg::State {
@@ -96,9 +99,15 @@ pub fn net_system(net: Res<Net>, mut game: ResMut<Game>) {
                 }
             }
             WsEvent::Message(_) => {}
-            WsEvent::Error(e) => game.status = format!("Network error: {e}"),
+            WsEvent::Error(e) => {
+                game.status = format!("{} {e}", t("Network error:", "Erreur réseau :"))
+            }
             WsEvent::Closed => {
-                game.status = "Disconnected from server (restart the game)".into();
+                game.status = t(
+                    "Disconnected from server (restart the game)",
+                    "Déconnecté du serveur (relance le jeu)",
+                )
+                .into();
                 conn.open = false;
             }
         }

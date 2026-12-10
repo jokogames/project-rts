@@ -5,12 +5,15 @@ edition = "2024"
 default-run = "red-skirmish"
 
 # One package, two programs:
-# - `red-skirmish`: the Bevy game (Windows, and the browser via wasm32).
-# - `red-server`: the headless match server (Linux), no Bevy at all.
+# - `red-skirmish`: the Bevy game (Windows, Linux, macOS, and the browser via wasm32).
+# - `red-server`: the headless match server (any of the three), no Bevy at all.
 # Features keep each one's dependencies out of the other's build.
 [features]
 default = ["client"]
-client = ["dep:bevy", "dep:ewebsock", "dep:joko-auth", "joko-auth/native", "joko-auth/web"]
+client = [
+    "dep:bevy", "dep:ewebsock", "dep:joko-auth", "joko-auth/native", "joko-auth/web",
+    "dep:velopack", "dep:sys-locale",
+]
 server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:joko-auth", "joko-auth/verify"]
 
 [[bin]]
@@ -37,11 +40,15 @@ joko-auth = { git = "https://github.com/jokogames/joko-auth", rev = "363335ab79d
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # wss:// from Windows needs TLS.
 ewebsock = { version = "0.8", features = ["tls"], optional = true }
+# Installers and updates (src/update.rs); vpk in the CI is pinned to the same version.
+velopack = { version = "=1.3.39-g8d2844f", optional = true }
+# The system's language (src/lang.rs).
+sys-locale = { version = "0.3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 ewebsock = { version = "0.8", optional = true }
 bevy = { version = "0.20.1", optional = true, features = ["webgl2", "web"] }
-web-sys = { version = "0.3", features = ["Window", "Location"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Navigator", "Document", "HtmlDocument"] }
 
 # Faster dev builds: optimize dependencies, keep our crate quick to compile.
 [profile.dev]

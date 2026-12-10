@@ -5,11 +5,16 @@
 //! Keys: Q = train infantry, W = train tank, A = select all army, Esc = deselect,
 //! L = sign in with a jokogames.com account (online; optional, guests play too).
 //!
-//! Online by default (wss://jokogames.com/project-rts/play/ws, or `--server <url>`);
+//! Online by default (wss://jokogames.com/rts/play/ws, or `--server <url>`);
 //! `--solo` plays offline against a simple AI.
 
 mod account;
+mod lang;
 mod online;
+#[cfg(not(target_arch = "wasm32"))]
+mod update;
+
+use lang::t;
 
 use bevy::camera::ScalingMode;
 use bevy::picking::hover::Hovered;
@@ -71,6 +76,8 @@ struct Hud;
 struct TrainButton(Kind);
 
 fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    update::on_launch();
     let solo = std::env::args().any(|a| a == "--solo");
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -103,14 +110,14 @@ fn main() {
         ui_consumed: false,
     };
     if solo {
-        game.status = "Solo vs AI".into();
+        game.status = t("Solo vs AI", "Solo contre l'IA").into();
         app.init_resource::<Ai>()
             .add_systems(Update, ai.before(step_sim));
     } else {
         let url = online::server_url();
         match online::connect(&url) {
             Ok(net) => {
-                game.status = format!("Connecting to {url}...");
+                game.status = format!("{} {url}...", t("Connecting to", "Connexion à"));
                 app.insert_resource(net)
                     .insert_resource(account::resume())
                     .add_systems(
@@ -120,9 +127,16 @@ fn main() {
                             .before(keyboard),
                     );
             }
-            Err(e) => game.status = format!("Cannot connect to {url}: {e}"),
+            Err(e) => {
+                game.status = format!(
+                    "{} {url} : {e}",
+                    t("Cannot connect to", "Connexion impossible à")
+                )
+            }
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    update::look_in_background();
     app.insert_resource(game).run();
 }
 
@@ -165,7 +179,7 @@ fn setup(mut commands: Commands) {
         })
         .with_children(|bar| {
             for (kind, label) in [
-                (Kind::Infantry, "Infantry 100 (Q)"),
+                (Kind::Infantry, t("Infantry 100 (Q)", "Infanterie 100 (Q)")),
                 (Kind::Tank, "Tank 300 (W)"),
             ] {
                 bar.spawn((
@@ -491,22 +505,27 @@ fn hud(game: Res<Game>, mut q: Query<&mut Text, With<Hud>>) {
             .filter(|u| u.owner as usize == me && u.kind != Kind::Hq)
             .count();
         line += &format!(
-            "   Credits: {}   Army: {}   Selected: {}",
+            "   {} {}   {} {}   {} {}",
+            t("Credits:", "Crédits :"),
             game.sim.credits[me] as i32,
+            t("Army:", "Armée :"),
             army,
+            t("Selected:", "Sélection :"),
             game.selected.len()
         );
     }
     if game.online {
         let name = |slot: usize| match (&game.names[slot], game.connected[slot]) {
             (Some(name), _) => name.clone(),
-            (None, true) => "guest".to_string(),
+            (None, true) => t("guest", "invité").to_string(),
             (None, false) => "-".to_string(),
         };
         line += &format!(
             "
-BLUE: {}   vs   RED: {}",
+{}: {}   vs   {}: {}",
+            t("BLUE", "BLEU"),
             name(0),
+            t("RED", "ROUGE"),
             name(1)
         );
         let account = &game.account;
@@ -516,30 +535,51 @@ BLUE: {}   vs   RED: {}",
 {}",
                 account.note
             ),
-            (Some(name), true) => format!(
-                "
-Signed in as {name}"
+            (Some(name), true) => format!("\n{} {name}", t("Signed in as", "Connecté en tant que")),
+            (None, true) if !account.busy => format!(
+                "\n{}",
+                t(
+                    "Press L to sign in with your Joko Games account",
+                    "Appuie sur L pour te connecter avec ton compte Joko Games"
+                )
             ),
-            (None, true) if !account.busy => "
-Press L to sign in with your Joko Games account"
-                .to_string(),
             _ => String::new(),
         };
     }
     if game.online && !game.running() {
-        line += "
-Waiting for the other player... (paused)";
+        line += "\n";
+        line += t(
+            "Waiting for the other player... (paused)",
+            "En attente de l'autre joueur... (en pause)",
+        );
     }
     match game.sim.winner {
         Some(w) if w as usize == me => {
-            line += "
-VICTORY! Tap or press R to play again"
+            line += "\n";
+            line += t(
+                "VICTORY! Tap or press R to play again",
+                "VICTOIRE ! Touche l'écran ou appuie sur R pour rejouer",
+            );
         }
         Some(_) => {
-            line += "
-DEFEAT. Tap or press R to play again"
+            line += "\n";
+            line += t(
+                "DEFEAT. Tap or press R to play again",
+                "DÉFAITE. Touche l'écran ou appuie sur R pour rejouer",
+            );
         }
         None => {}
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(version) = update::ready() {
+        line += &format!(
+            "\n{} {version} {}",
+            t("Version", "La version"),
+            t(
+                "is ready: it starts next time",
+                "est prête : elle démarre la prochaine fois"
+            )
+        );
     }
     **text = line;
 }

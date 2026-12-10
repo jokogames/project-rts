@@ -14,6 +14,7 @@ use joko_auth::{Config, Error, Tokens};
 use red_skirmish::net::{AUTH_CLIENT_ID, ClientMsg};
 
 use crate::Game;
+use crate::lang::t;
 
 type Outcome = Result<Option<Tokens>, Error>;
 
@@ -102,7 +103,7 @@ pub fn sign_in(task: &AuthTask, game: &mut Game) {
     {
         // Leaves the page; the game starts again on the way back.
         if let Err(e) = joko_auth::web::sign_in(&config(), &redirect_uri()) {
-            game.account.note = format!("Sign-in failed: {e}");
+            game.account.note = format!("{} {e}", t("Sign-in failed:", "Échec de la connexion :"));
         }
         let _ = task;
     }
@@ -112,7 +113,11 @@ pub fn sign_in(task: &AuthTask, game: &mut Game) {
         let rx = joko_auth::native::spawn(move || joko_auth::native::sign_in(&config).map(Some));
         *lock(task) = Some(rx);
         game.account.busy = true;
-        game.account.note = "Finish signing in in your browser...".into();
+        game.account.note = t(
+            "Finish signing in in your browser...",
+            "Termine la connexion dans ton navigateur...",
+        )
+        .into();
     }
 }
 
@@ -137,10 +142,17 @@ pub fn auth_system(task: Res<AuthTask>, mut game: ResMut<Game>) {
                 game.account.token = Some(tokens.access_token);
                 game.account.sent = false;
             }
-            Err(e) => game.account.note = format!("Sign-in failed: {e}"),
+            Err(e) => {
+                game.account.note =
+                    format!("{} {e}", t("Sign-in failed:", "Échec de la connexion :"))
+            }
         },
         Ok(None) => {}
-        Err(Error::Cancelled) => game.account.note = "Sign-in cancelled".into(),
-        Err(e) => game.account.note = format!("Sign-in failed: {e}"),
+        Err(Error::Cancelled) => {
+            game.account.note = t("Sign-in cancelled", "Connexion annulée").into()
+        }
+        Err(e) => {
+            game.account.note = format!("{} {e}", t("Sign-in failed:", "Échec de la connexion :"))
+        }
     }
 }

@@ -1,77 +1,65 @@
 name: CI
 
-# Runs only on a version tag (v*):
-# - Build: checks the code and builds the Windows game (red-skirmish.exe).
-# - Build web and server: builds the browser game (wasm) and the Linux match server (static musl).
-# - Deploy: makes the GitHub release of the tag with the executable, then puts the landing page,
-#   the browser game and the match server online at https://<DEPLOY_HOST>/project-rts/ through
-#   deploy/deploy.sh.
+# The same jobs in every Joko Games project, so each run reads alike:
+#   Check -> Build Windows / Build Linux / Build macOS / Build web -> Release -> Deploy
+#
+# - Check: the tag matches Cargo.toml, format, clippy (game, server, browser), tests.
+# - Build <system>: the game (plain executable + Velopack installer that updates itself) and the
+#   match server, named <app>-<system>-<arch>[-setup].<ext> (see jokogames-com/app/shared/joko.js).
+# - Build web: the browser game.
+# - Release (tags only): the GitHub release of the tag, marked latest. A re-run replaces its files.
+#   macOS runners are scarce: without one the release goes out without macOS, with a warning.
+# - Deploy (tags only): the landing page, the browser game and the match server on
+#   https://<DEPLOY_HOST>/rts/ through deploy/deploy.sh.
+#
+# A version tag (v*) runs everything. "Run workflow" (workflow_dispatch) builds everything and
+# publishes nothing: a dry run. A push without a tag runs nothing.
 #
 # Secrets: DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_USER (optional, root by default).
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
+  # The game and the server: their binaries (the release's file names start with them) and what
+  # cargo builds each with.
+  APP: red-skirmish
+  SERVER: red-server
+  GAME_ARGS: --bin red-skirmish
+  SERVER_ARGS: --no-default-features --features server --bin red-server
+  PACK_ID: RedSkirmish
+  PACK_TITLE: Red Skirmish
+  # Pinned to the velopack crate of Cargo.toml.
+  VPK_VERSION: 1.3.39-g8d2844f
 
 jobs:
-  build:
-    name: Build
-    runs-on: windows-latest
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: build-windows-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: build-windows-
-
-      - name: Check the tag matches Cargo.toml
-        shell: bash
+      - name: Version
+        id: version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "v$version" != "$GITHUB_REF_NAME" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml."
             exit 1
           fi
 
-      - name: Format
-        run: cargo fmt --check
+      - name: Install Bevy's Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
 
-      - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
-
-      - name: Tests
-        run: cargo test --locked
-
-      - name: Release build
-        run: cargo build --locked --release --bin red-skirmish
-
-      - name: Upload the executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: target/release/red-skirmish.exe
-          if-no-files-found: error
-
-  build-web-server:
-    name: Build web and server
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Add the wasm and musl targets
-        run: rustup target add wasm32-unknown-unknown x86_64-unknown-linux-musl
+      - name: Add the wasm target
+        run: rustup target add wasm32-unknown-unknown
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -81,33 +69,276 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: build-web-server-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: build-web-server-
+          key: check-${{ hashFiles('Cargo.lock') }}
+          restore-keys: check-
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy (game)
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Clippy (server)
-        run: cargo clippy --locked --no-default-features --features server --all-targets -- -D warnings
+        run: cargo clippy --locked $SERVER_ARGS --all-targets -- -D warnings
 
-      - name: Build the match server
-        run: cargo build --locked --release --no-default-features --features server --bin red-server --target x86_64-unknown-linux-musl
+      - name: Clippy (browser)
+        run: cargo clippy --locked --target wasm32-unknown-unknown $GAME_ARGS -- -D warnings
 
-      - name: Build the browser game
-        run: cargo build --locked --profile web --target wasm32-unknown-unknown --bin red-skirmish
+      - name: Tests
+        run: cargo test --locked
 
-      - name: Upload the server and the browser module
+  build-windows:
+    name: Build Windows
+    needs: check
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-windows-
+
+      - name: Build the game
+        run: cargo build --locked --release $GAME_ARGS
+
+      - name: Build the server
+        run: cargo build --locked --release $SERVER_ARGS
+
+      - name: Set up .NET (for Velopack)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Pack the installer
+        run: |
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+          mkdir -p pack dist
+          cp "target/release/$APP.exe" pack/
+          "$USERPROFILE/.dotnet/tools/vpk" pack --packId "$PACK_ID" --packVersion "$VERSION" \
+            --packTitle "$PACK_TITLE" --packAuthors "Joko Games" --channel win-x64 \
+            --packDir pack --mainExe "$APP.exe" --outputDir velopack
+          ls -l velopack
+
+      - name: Name the files
+        run: bash deploy/collect.sh windows x64 velopack dist
+
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: web-server
-          path: |
-            target/x86_64-unknown-linux-musl/release/red-server
-            target/wasm32-unknown-unknown/web/red-skirmish.wasm
+          name: windows
+          path: dist/*
           if-no-files-found: error
 
-  deploy:
-    name: Deploy
-    needs: [build, build-web-server]
+  build-linux:
+    name: Build Linux
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Bevy's Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+
+      - name: Add the musl target
+        run: rustup target add x86_64-unknown-linux-musl
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-linux-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-linux-
+
+      - name: Build the game
+        run: cargo build --locked --release $GAME_ARGS
+
+      # Static (musl): runs on any Linux, the jokogames.com server included.
+      - name: Build the server
+        run: |
+          cargo build --locked --release $SERVER_ARGS --target x86_64-unknown-linux-musl
+          cp "target/x86_64-unknown-linux-musl/release/$SERVER" "target/release/$SERVER"
+
+      - name: Set up .NET (for Velopack)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Pack the installer
+        run: |
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+          mkdir -p pack dist
+          cp "target/release/$APP" pack/
+          vpk pack --packId "$PACK_ID" --packVersion "$VERSION" \
+            --packTitle "$PACK_TITLE" --packAuthors "Joko Games" --channel linux-x64 \
+            --packDir pack --mainExe "$APP" --outputDir velopack
+          ls -l velopack
+
+      - name: Name the files
+        run: bash deploy/collect.sh linux x64 velopack dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-macos-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-macos-
+
+      - name: Build the game
+        run: cargo build --locked --release $GAME_ARGS
+
+      - name: Build the server
+        run: cargo build --locked --release $SERVER_ARGS
+
+      - name: Set up .NET (for Velopack)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      # Not signed: macOS asks to open it with right-click, Open (the landing page says so).
+      - name: Pack the installer
+        run: |
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+          mkdir -p pack dist
+          cp "target/release/$APP" pack/
+          vpk pack --packId "$PACK_ID" --packVersion "$VERSION" \
+            --packTitle "$PACK_TITLE" --packAuthors "Joko Games" --channel osx-arm64 \
+            --packDir pack --mainExe "$APP" --outputDir velopack
+          ls -l velopack
+
+      - name: Name the files
+        run: bash deploy/collect.sh macos arm64 velopack dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+          if-no-files-found: error
+
+  build-web:
+    name: Build web
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Add the wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: build-web-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-web-
+
+      - name: Build the browser game
+        run: cargo build --locked --profile web --target wasm32-unknown-unknown $GAME_ARGS
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: target/wasm32-unknown-unknown/web/${{ env.APP }}.wasm
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [check, build-windows, build-linux, build-macos, build-web]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.check.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-linux.result == 'success' &&
+      needs.build-web.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    steps:
+      - name: Download the builds
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: "{windows,linux,macos}"
+
+      - name: Gather the files
+        run: |
+          [ -d artifacts/macos ] || echo "::warning::no macOS build this time: the release goes out without it"
+          mkdir -p files
+          for dir in artifacts/*/; do
+            for file in "$dir"*; do
+              name=$(basename "$file")
+              [ ! -e "files/$name" ] || { echo "::error::$name comes from two builds"; exit 1; }
+              cp "$file" "files/$name"
+            done
+          done
+          ls -l files
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A re-run finds the release already there: its files are replaced.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" files/* \
+              --repo "$GITHUB_REPOSITORY" --title "$PACK_TITLE $GITHUB_REF_NAME" --generate-notes --latest
+          fi
+
+  deploy:
+    name: Deploy
+    needs: [release, build-linux, build-web]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success'
+    runs-on: ubuntu-latest
     concurrency:
       group: deploy
       cancel-in-progress: false
@@ -118,22 +349,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Download the executable
+      - name: Download the Linux build
         uses: actions/download-artifact@v4
         with:
-          name: windows
-          path: dist
+          name: linux
+          path: artifacts/linux
 
-      - name: Download the server and the browser module
+      - name: Download the browser game
         uses: actions/download-artifact@v4
         with:
-          name: web-server
-          path: target
+          name: web
+          path: target/wasm32-unknown-unknown/web
 
       - name: Install wasm-bindgen and wasm-opt
         run: |
           bash deploy/tools.sh
-          chmod +x target/x86_64-unknown-linux-musl/release/red-server
+          mkdir -p target/x86_64-unknown-linux-musl/release
+          install -m 755 "artifacts/linux/$SERVER-linux-x64" "target/x86_64-unknown-linux-musl/release/$SERVER"
 
       - name: Set up the SSH key
         env:
@@ -148,24 +380,11 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -T 15 "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
-      # Before the page, so its download link (releases/latest) already serves this version.
-      - name: Publish the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # A re-run (e.g. after a failed upload) finds the release already there.
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/red-skirmish.exe --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" dist/red-skirmish.exe \
-              --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --latest
-          fi
-
       - name: Publish the site, the game and the match server
         run: |
           bash deploy/deploy.sh \
             --host "$DEPLOY_HOST" \
             --user "$DEPLOY_USER" \
             --key ~/.ssh/deploy_key \
-            --exe dist/red-skirmish.exe \
             --version "${GITHUB_REF_NAME#v}"
+          echo "Red Skirmish ${GITHUB_REF_NAME#v} is live at https://$DEPLOY_HOST/rts/" >> "$GITHUB_STEP_SUMMARY"

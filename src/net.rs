@@ -43,4 +43,4 @@ pub const SEND_HZ: u32 = 10;
 pub const AUTH_CLIENT_ID: &str = "red-skirmish";
 
 /// Default public endpoint, used by the Windows build.
-pub const DEFAULT_SERVER: &str = "wss://jokogames.com/project-rts/play/ws";
+pub const DEFAULT_SERVER: &str = "wss://jokogames.com/rts/play/ws";

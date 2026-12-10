@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Red Skirmish</title>
+  <script src="/shared/joko.js"></script>
   <style>
     html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #2e3824; }
     /* The game handles every touch itself: no browser scroll, zoom or long-press menu. */
@@ -16,6 +17,7 @@
       background: #1a1010; color: #ff5a4a; font: 700 26px/1.2 system-ui, sans-serif;
       letter-spacing: 4px; text-align: center; transition: opacity 0.4s;
     }
+    #loading b { font-weight: 400; }
     #loading span { font: 400 14px/1.4 system-ui, sans-serif; letter-spacing: 0; color: #c9a9a4; max-width: 320px; }
     #loading.gone { opacity: 0; pointer-events: none; }
     #rotate { display: none; }
@@ -28,8 +30,8 @@
   </style>
 </head>
 <body>
-  <div id="loading">RED SKIRMISH<span>Chargement du jeu...</span></div>
-  <div id="rotate">Tourne ton téléphone en mode paysage pour jouer.</div>
+  <div id="loading">RED SKIRMISH<span><b lang="en">Loading the game...</b><b lang="fr">Chargement du jeu...</b></span></div>
+  <div id="rotate"><span lang="en">Turn your phone to landscape to play.</span><span lang="fr">Tourne ton téléphone en mode paysage pour jouer.</span></div>
   <script type="module">
     import init from "./red-skirmish.js";
     document.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -43,7 +45,7 @@
     init().catch((error) => {
       // winit leaves its event loop by throwing; that is not a failure.
       if (!String(error).includes("Using exceptions for control flow")) {
-        loading.querySelector("span").textContent = "Erreur : " + error;
+        loading.querySelector("span").textContent = (window.Joko ? Joko.t("Error: ", "Erreur : ") : "Error: ") + error;
         throw error;
       }
     });

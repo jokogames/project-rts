@@ -4,10 +4,14 @@
 #
 #   user + home            /home/red-skirmish
 #   match server           /home/red-skirmish/red-server, systemd unit red-skirmish, 127.0.0.1:$PORT
-#   landing page           /var/www/html/project-rts/index.html
-#   browser game           /var/www/html/project-rts/play/
+#   landing page           /var/www/html/rts/index.html
+#   browser game           /var/www/html/rts/play/
 #   Apache                 /etc/apache2/red-skirmish.conf, Included in the :443 virtual host,
-#                          carries wss://<site>/project-rts/play/ws to the match server
+#                          carries wss://<site>/rts/play/ws to the match server
+#   old address            /project-rts/... redirects (301) to /rts/...; its WebSocket still
+#                          reaches the match server, for the builds made before the move. The
+#                          empty /var/www/html/project-rts stays, so the site's Rails app (which
+#                          takes every path without a folder there) leaves it to Apache.
 #
 # The virtual host is backed up first; Apache's config is tested before reload and restored if the
 # test fails, so a mistake here can't take down the rest of the site.
@@ -16,8 +20,10 @@ set -eu
 NAME=red-skirmish
 PORT=${PORT:-8090}
 HOME_DIR=/home/$NAME
-WEB_DIR=/var/www/html/project-rts
-URL_PATH=/project-rts
+WEB_DIR=/var/www/html/rts
+URL_PATH=/rts
+OLD_DIR=/var/www/html/project-rts
+OLD_PATH=/project-rts
 UNIT=/etc/systemd/system/$NAME.service
 CONF=/etc/apache2/$NAME.conf
 VHOST=${VHOST:-$(readlink -f /etc/apache2/sites-enabled/000-default-le-ssl.conf)}
@@ -65,9 +71,14 @@ chmod -R a+rX "$WEB_DIR.new"
 [ -d "$WEB_DIR" ] && mv "$WEB_DIR" "$WEB_DIR.old"
 mv "$WEB_DIR.new" "$WEB_DIR"
 rm -rf "$WEB_DIR.old"
+rm -rf "$OLD_DIR"
+mkdir -p "$OLD_DIR"
 
 conf_text="# Red Skirmish at $URL_PATH/: site from $WEB_DIR, match server WebSocket at $URL_PATH/play/ws.
 ProxyPass $URL_PATH/play/ws http://127.0.0.1:$PORT/ws upgrade=websocket
+# Old address: the pages move, the WebSocket of older builds still works.
+ProxyPass $OLD_PATH/play/ws http://127.0.0.1:$PORT/ws upgrade=websocket
+RedirectMatch permanent \"^$OLD_PATH(?!/play/ws)(/.*)?\$\" \"$URL_PATH\$1\"
 <Directory \"$WEB_DIR\">
 	Options -Indexes
 	AllowOverride None
