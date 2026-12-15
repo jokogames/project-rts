@@ -12,7 +12,7 @@ Comme les autres projets jouables dans le navigateur, la racine `/rts/` est une 
 ## Les téléchargements viennent de la release GitHub
 La page lit la dernière release (via `/shared/joko.js`, commun à tous les projets) : le serveur n'héberge que le site et le serveur de match.
 
-## Installeurs Velopack, mêmes que Project Racing
+## Installeurs Velopack, mêmes que Racing
 Un installeur par système, qui met le jeu à jour au démarrage suivant. Chaque système a son canal (`win-x64`, `linux-x64`, `osx-arm64`) pour que les fichiers des trois builds ne se marchent pas dessus dans la release. macOS n'est pas signé.
 
 ## Français ou anglais

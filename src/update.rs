@@ -12,7 +12,7 @@ use bevy::log::{debug, info, warn};
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateManager, VelopackApp};
 
-const REPOSITORY: &str = "https://github.com/jokogames/project-rts";
+const REPOSITORY: &str = "https://github.com/jokogames/rts";
 
 /// The version downloaded and waiting for the next start, once there is one.
 static READY: OnceLock<String> = OnceLock::new();

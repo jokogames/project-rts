@@ -13,6 +13,8 @@ mod lang;
 mod online;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
+#[cfg(not(target_arch = "wasm32"))]
+mod window_icon;
 
 use lang::t;
 
@@ -80,6 +82,8 @@ fn main() {
     update::on_launch();
     let solo = std::env::args().any(|a| a == "--solo");
     let mut app = App::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_plugins(window_icon::WindowIconPlugin);
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Red Skirmish".into(),

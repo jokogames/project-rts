@@ -6,7 +6,7 @@
 set -euo pipefail
 HOST=${1:-jokogames.com}
 KEY="$HOME/.ssh/project-rts-ci"
-REPO=jokogames/project-rts
+REPO=jokogames/rts
 
 [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C project-rts-ci -f "$KEY"
 pub=$(cat "$KEY.pub")

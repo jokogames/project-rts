@@ -4,7 +4,7 @@ A tiny real-time strategy game built with [Bevy](https://bevyengine.org) 0.20. E
 
 ## Play
 
-In the browser: <https://jokogames.com/rts/play/>. Installers that keep the game up to date, plain builds and the match server for Windows, Linux and macOS are on the [game's page](https://jokogames.com/rts/) and in the [latest release](https://github.com/jokogames/project-rts/releases/latest). The game and its pages speak French or English.
+In the browser: <https://jokogames.com/rts/play/>. Installers that keep the game up to date, plain builds and the match server for Windows, Linux and macOS are on the [game's page](https://jokogames.com/rts/) and in the [latest release](https://github.com/jokogames/rts/releases/latest). The game and its pages speak French or English.
 
 The first two players to connect to the match server get blue and red; later ones watch. The match runs once both slots are filled.
 

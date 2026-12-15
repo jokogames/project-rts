@@ -3,7 +3,7 @@
 //!   red-server [--host 127.0.0.1] [--port 8090]
 //!              [--keys-url http://127.0.0.1:3010/oauth/discovery/keys] [--issuer https://jokogames.com]
 //!
-//! Behind Apache, which carries wss://<site>/project-rts/play/ws to it. The match only runs
+//! Behind Apache, which carries wss://<site>/rts/play/ws to it. The match only runs
 //! while both slots are filled; when everyone leaves, a fresh match is set up.
 //!
 //! Players signed in to jokogames.com send their access token; it is checked with the site's

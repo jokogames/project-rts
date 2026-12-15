@@ -69,7 +69,7 @@ cp "$server_bin" "$stage/red-server"
 sed -e "s|__VERSION__|$version|g" \
     -e "s|__DATE__|$(date -u +%Y-%m-%d)|g" \
     deploy/site/index.html > "$stage/site/index.html"
-cp web/index.html "$stage/site/play/"
+cp web/index.html web/favicon.svg "$stage/site/play/"
 wasm-bindgen --target web --no-typescript --out-dir "$stage/site/play" --out-name red-skirmish "$wasm"
 if command -v wasm-opt >/dev/null; then
     say "shrinking the module"
