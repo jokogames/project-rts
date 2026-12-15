@@ -32,7 +32,8 @@ pub fn connect(url: &str) -> Result<Net, String> {
     })))
 }
 
-/// Address of the server: from `--server`, or the page's own origin in the browser.
+/// Address of the server: from `--server`; in the browser, from `?server=` in the page's address,
+/// else the page's own origin.
 pub fn server_url() -> String {
     #[cfg(target_arch = "wasm32")]
     {
@@ -40,6 +41,12 @@ pub fn server_url() -> String {
             return red_skirmish::net::DEFAULT_SERVER.to_string();
         };
         let loc = window.location();
+        if let Ok(search) = loc.search()
+            && let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search)
+            && let Some(server) = params.get("server")
+        {
+            return server;
+        }
         let proto = if loc.protocol().unwrap_or_default() == "https:" {
             "wss"
         } else {

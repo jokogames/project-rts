@@ -9,12 +9,17 @@ In the browser: <https://jokogames.com/rts/play/>. Installers that keep the game
 The first two players to connect to the match server get blue and red; later ones watch. The match runs once both slots are filled.
 
 ```powershell
-cargo run --release              # online, against wss://jokogames.com/rts/play/ws
-cargo run --release -- --solo    # local, against a simple AI
-cargo run --release -- --lang fr  # French or English (default: the system's language)
-cargo run --release -- --server ws://127.0.0.1:8090/ws
-cargo run --release --no-default-features --features server --bin red-server   # local match server
+./run.ps1 --solo       # against a simple AI
+./run.ps1 -Clients 2   # a local match server and both players
+./run.ps1 -Online      # on jokogames.com
+./run.ps1 --lang fr    # French or English (default: the system's language)
+./run.ps1 -Web         # in the browser, on a local match server
+./run.ps1 -Test        # the tests
 ```
+
+On Linux and macOS: `./run.sh --solo`, `./run.sh --clients 2`... The build is a release one unless
+given `-Debug`; `-Help` lists every option. `--server ws://host:port/ws` plays on another server
+(`?server=` in the page's address in the browser).
 
 | Action | Mouse / keyboard | Touch |
 |---|---|---|
